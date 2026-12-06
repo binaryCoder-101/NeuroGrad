@@ -1,0 +1,20 @@
+# Netlify build for the playground. The app is plain static files, but the Python
+# package has to be built into a wheel first, because the browser installs it from there.
+#
+# A fresh venv at the repo root named .venv is exactly where scripts/build_wheel.sh
+# looks for Python, so no extra configuration is needed.
+
+[build]
+  command = "python3 -m venv .venv && .venv/bin/pip install build && cd web && npm ci && npm run build"
+  publish = "web/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  PYTHON_VERSION = "3.12"
+
+# The wheel is looked up through neurograd-wheel.json, which must never be cached,
+# or visitors could be sent to an old wheel after a redeploy.
+[[headers]]
+  for = "/neurograd-wheel.json"
+  [headers.values]
+    Cache-Control = "no-cache"

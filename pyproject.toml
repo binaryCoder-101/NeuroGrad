@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neurograd"
-version = "0.1.0"
+dynamic = ["version"]
 description = "A from-scratch autograd engine and neural network library, built to see how learning works."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,6 +20,9 @@ dev = [
     "graphviz",
     "matplotlib",
 ]
+
+[tool.setuptools.dynamic]
+version = {attr = "neurograd.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
