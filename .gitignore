@@ -8,3 +8,4 @@ build/
 node_modules/
 .ipynb_checkpoints/
 web/public/*.whl
+docs/PLAN.md
