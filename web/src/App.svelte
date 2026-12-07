@@ -5,6 +5,7 @@
   import { runtime, startRuntime } from "./lib/bridge.svelte";
   import { theme, toggleTheme } from "./lib/theme.svelte";
   import ExpressionMode from "./modes/ExpressionMode.svelte";
+  import TrainingMode from "./modes/TrainingMode.svelte";
 
   startRuntime();
 
@@ -13,7 +14,7 @@
 
   const MODES: { id: Mode; label: string; soon?: string }[] = [
     { id: "expression", label: "Expression" },
-    { id: "training", label: "Training", soon: "v0.3" },
+    { id: "training", label: "Training" },
     { id: "race", label: "Optimizer race", soon: "v0.4" },
   ];
 </script>
@@ -77,11 +78,7 @@
     {:else if mode === "expression"}
       <ExpressionMode />
     {:else if mode === "training"}
-      <ComingSoon
-        title="Training mode"
-        version="v0.3"
-        description="Train a small neural network on 2D datasets like moons and spirals, and watch its decision boundary and loss change live."
-      />
+      <TrainingMode />
     {:else}
       <ComingSoon
         title="Optimizer race"

@@ -59,8 +59,59 @@ export interface BuildResult {
   inputs: InputInfo[];
 }
 
+// ---- training mode (neurograd/training.py) -------------------------------------------
+
+export interface TrainingConfig {
+  dataset: "moons" | "circles" | "xor" | "spiral";
+  n_classes: number;
+  n_samples: number;
+  noise: number;
+  hidden: number[];
+  activation: "tanh" | "relu" | "sigmoid";
+  init: "default" | "xavier" | "he" | "too_small" | "too_large";
+  loss: "cross_entropy" | "bce" | "hinge";
+  optimizer: "sgd" | "momentum" | "adam";
+  lr: number;
+  batch_size: number | null;
+  clip: number | null;
+  seed: number;
+}
+
+/** null loss/accuracy/grad_norm means not finite (or not measured yet). */
+export interface Metrics {
+  step: number;
+  loss: number | null;
+  accuracy: number | null;
+  grad_norm: number | null;
+  diverged: boolean;
+}
+
+/** [xmin, xmax, ymin, ymax] */
+export type Extent = [number, number, number, number];
+
+export interface TrainingSession {
+  config: TrainingConfig;
+  n_params: number;
+  classes: number;
+  points: [number, number][];
+  labels: number[];
+  extent: Extent;
+  metrics: Metrics;
+}
+
+/**
+ * `probs` is base64: one byte per probability (p × 255), `classes` bytes per cell,
+ * row-major with the top row (largest y) first.
+ */
+export interface Boundary {
+  resolution: number;
+  classes: number;
+  extent: Extent;
+  probs: string;
+}
+
 export interface ApiError {
-  kind: "expression" | "internal" | "worker";
+  kind: "expression" | "config" | "internal" | "worker";
   message: string;
   line?: number | null;
   col?: number | null;

@@ -2,6 +2,7 @@
 // requests into promises.
 
 import type { ApiError } from "./types";
+import { LOAD_NUMPY } from "./protocol";
 import type { WorkerMessage, WorkerRequest } from "./worker";
 
 export const runtime = $state({
@@ -10,6 +11,8 @@ export const runtime = $state({
   version: "",
   python: "",
   error: "",
+  numpy: "idle" as "idle" | "loading" | "ready" | "failed",
+  numpyError: "",
 });
 
 export class PythonError extends Error {
@@ -60,6 +63,19 @@ export function call<T>(fn: string, args: Record<string, unknown> = {}): Promise
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
     worker!.postMessage(request);
   });
+}
+
+/** Install NumPy in the worker, once. Training mode calls this when it opens. */
+export async function ensureNumpy() {
+  if (runtime.numpy === "ready" || runtime.numpy === "loading") return;
+  runtime.numpy = "loading";
+  try {
+    await call(LOAD_NUMPY);
+    runtime.numpy = "ready";
+  } catch (err) {
+    runtime.numpy = "failed";
+    runtime.numpyError = asApiError(err).message;
+  }
 }
 
 export function asApiError(err: unknown): ApiError {
