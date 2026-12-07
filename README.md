@@ -1,18 +1,56 @@
 # NeuroGrad
 
 **Watch backpropagation happen, one node at a time.**
-A from-scratch autograd engine and neural network library in pure Python, with an interactive playground that runs the real engine in your browser.
+A from-scratch autograd engine and neural network library, with an interactive playground that runs the real engine in your browser.
+
+<p align="center">
+  <img src="docs/gifs/expression-backward.gif" alt="Stepping through the backward pass of a single neuron: each step highlights one node and shows the chain-rule arithmetic that fills in its gradient" width="900">
+</p>
 
 ### ▶ [Live demo: neurograd.netlify.app](https://neurograd.netlify.app/)
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-    <img alt="NeuroGrad Playground: a computation graph mid-backward-pass, with the chain-rule arithmetic for the current step" src="docs/screenshot-light.png" width="900">
-  </picture>
-</p>
+No install, no server. The Python engine is compiled to WebAssembly ([Pyodide](https://pyodide.org)) and runs locally in your browser. It's the same package you can install, not a JavaScript copy of it.
 
-## The playground
+## Quickstart
+
+```bash
+pip install git+https://github.com/binaryCoder-101/NeuroGrad.git
+```
+
+> NeuroGrad isn't published on PyPI. A different package called `neurograd` exists there, so `pip install neurograd` will not install this project.
+
+One scalar. Operations on `Value` objects build a computation graph, and `backward()` walks it in reverse applying the chain rule:
+
+```python
+from neurograd import Value
+
+a, b = Value(2.0), Value(3.0)
+c = a * b + a      # a is used twice, so its gradient accumulates
+c.backward()
+
+print(a.grad)      # 4.0  (b + 1)
+print(b.grad)      # 2.0  (a)
+```
+
+One tensor. The same idea over whole NumPy arrays. Here is the loss every language model trains on, for one prediction over three candidate tokens:
+
+```python
+from neurograd.tensor import Tensor
+from neurograd.tensor import functional as F
+
+logits = Tensor([[2.0, 1.0, 0.1]], requires_grad=True)   # scores for 3 candidate tokens
+loss = F.cross_entropy(logits, [0])                        # token 0 is correct
+loss.backward()
+
+print(round(loss.item(), 4))   # 0.417
+print(logits.grad.round(3))    # [[-0.341  0.242  0.099]]  = probability - target
+```
+
+Training whole networks, with both engines, is in [More examples](#more-examples) below.
+
+## What's inside
+
+### The playground
 
 **Expression mode.** Type a formula, and NeuroGrad draws its computation graph. Then step through the backward pass and watch the chain rule fill in every gradient.
 
@@ -28,37 +66,48 @@ A from-scratch autograd engine and neural network library in pure Python, with a
 
 **Training mode.** Train a small neural network with the tensor engine and watch it learn, live.
 
+<p align="center">
+  <img src="docs/gifs/training-spiral.gif" alt="Training on the 3-class spiral: the decision boundary forms over the first hundred steps while the loss falls and accuracy climbs past 95%" width="900">
+</p>
+
 - **Decision boundary** redrawn as it trains: the network's predicted class for every point in the plane, shaded by confidence, with the data on top.
 - **Loss and accuracy curves**, plus the gradient norm and steps per second.
 - **Everything is a setting:** dataset (3-class spiral, 2-class spiral, moons, circles, XOR), noise, hidden layers, tanh / ReLU / sigmoid, initialization (including deliberately broken ones), cross-entropy / binary cross-entropy / hinge loss, SGD / momentum / Adam, learning rate, batch size, gradient clipping and seed.
 - The default setup is the 3-class spiral with softmax cross-entropy, the same loss language models are pre-trained with, here over 3 classes instead of a 50,000-token vocabulary. It reaches over 95% accuracy in a few seconds.
-- **Gradient health panel:** the gradient norm of every layer on a log scale, with the share of dead ReLU or saturated tanh units. When something is wrong, a card explains it, offers a one-click **Try this** fix, and notes how language models deal with the same problem (gradient clipping, residual connections and LayerNorm, GELU and SwiGLU).
+
+**Gradient health panel.** The gradient norm of every layer on a log scale, with the share of dead ReLU or saturated tanh units. When something is wrong, a card explains it, offers a one-click **Try this** fix, and notes how language models deal with the same problem (gradient clipping, residual connections and LayerNorm, GELU and SwiGLU).
+
+<p align="center">
+  <img src="docs/gifs/fix-exploding.gif" alt="The Exploding gradients preset: a loss of 847 and a warning card; after Train, one giant step kills every ReLU and accuracy is stuck at 33%; applying the suggested fix clears the warnings and training reaches 95%" width="900">
+</p>
+
 - **Break it presets** that reliably cause exploding gradients, vanishing gradients and dead ReLUs. Each preset's suggested fix makes its warning go away, and a test checks this for every preset.
+- The recording above shows why a preset loads paused: pressing Train lets one giant step kill the network, which is exactly what the card warns about.
 
 **Optimizer race.** SGD, Momentum and Adam train three copies of the same network, with the same starting weights and the same data, side by side. Each gets its own live decision boundary, all three share a loss chart (log scale), and a scoreboard shows who reaches 95% accuracy first. At the learning rates Training mode suggests, Adam gets there in about 140 steps, Momentum in about 200 and SGD in about 600.
 
-There is no server. The Python engine is compiled to WebAssembly ([Pyodide](https://pyodide.org)) and runs locally in your browser. It's the same package you can `pip install`, not a JavaScript copy of it.
+### The library
 
-## Use it as a library
+| Module | Contents |
+|---|---|
+| `neurograd.Value` | Scalar autograd node: `+ - * / **`, `tanh`, `exp`, `log`, `relu`, `sigmoid`. Backward pass is iterative, so very deep graphs don't hit the recursion limit. |
+| `neurograd.MLP` | `Neuron`, `Layer`, and a seeded multi-layer perceptron (`tanh`, `relu` or `sigmoid` hidden layers). |
+| `neurograd.scalar.losses` | `mse`, `hinge`, `binary_cross_entropy`, L2 regularization. |
+| `neurograd.optim` | `SGD` (momentum, weight decay), `Adam` / AdamW, `clip_grad_norm`. One implementation works for both engines. |
+| `neurograd.tensor` | NumPy-backed `Tensor` with broadcasting: `+ - * / **`, `@`, `sum`/`mean`/`max` over axes, `reshape`, `.T`, indexing, `tanh`, `exp`, `log`, `relu`, `sigmoid`, `softplus`, and a `no_grad()` context. |
+| `neurograd.tensor.functional` | `softmax`, `log_softmax` (log-sum-exp), `cross_entropy`, `binary_cross_entropy_with_logits`, `mse`, `hinge`. Stable for logits in the thousands. |
+| `neurograd.tensor.nn` | `Linear`, `Tanh`, `ReLU`, `Sigmoid`, `Sequential` and a seeded `MLP`, with `default` (PyTorch), `xavier` and `he` initialization, plus `too_small` / `too_large` for demonstrating failures. |
+| `neurograd.diagnostics` | Per-layer gradient norm, update/weight ratio, dead-ReLU and saturation fractions, and warnings for vanishing, exploding and NaN gradients and dead ReLUs. |
+| `neurograd.training` | Config-driven training sessions, the optimizer race, the "break it" presets, and the one-click fix for each diagnostics warning. |
+| `neurograd.data` | Seeded `make_moons`, `make_circles`, `make_spiral`, `make_xor`. |
+| `neurograd.expr`, `neurograd.viz` | Formula parser and backward-pass tracer behind the playground. |
 
-```bash
-pip install git+https://github.com/binaryCoder-101/NeuroGrad.git
-```
+Two engines, two jobs: the scalar engine (`Value`, pure Python) makes one node per number, which is what makes its graph worth looking at. The tensor engine (`Tensor`, NumPy) is fast enough to train live in the browser.
 
-Operations on `Value` objects build a computation graph. `backward()` walks it in reverse and applies the chain rule:
+## More examples
 
-```python
-from neurograd import Value
-
-a, b = Value(2.0), Value(3.0)
-c = a * b + a      # a is used twice, so its gradient accumulates
-c.backward()
-
-print(a.grad)      # 4.0  (b + 1)
-print(b.grad)      # 2.0  (a)
-```
-
-Train a small network on the two-moons dataset:
+<details>
+<summary><b>Train a network with the scalar engine</b> (two moons)</summary>
 
 ```python
 from neurograd import MLP
@@ -82,21 +131,10 @@ accuracy = sum((model(x).data > 0) == (t > 0) for x, t in zip(X, labels)) / len(
 print(f"loss {loss.data:.3f}, accuracy {accuracy:.0%}")   # loss 0.142, accuracy 97%
 ```
 
-The tensor engine does the same with whole NumPy arrays, including broadcasting. Here is the loss every language model trains on, for one prediction over three candidate tokens:
+</details>
 
-```python
-from neurograd.tensor import Tensor
-from neurograd.tensor import functional as F
-
-logits = Tensor([[2.0, 1.0, 0.1]], requires_grad=True)   # scores for 3 candidate tokens
-loss = F.cross_entropy(logits, [0])                        # token 0 is correct
-loss.backward()
-
-print(round(loss.item(), 4))   # 0.417
-print(logits.grad.round(3))    # [[-0.341  0.242  0.099]]  = probability - target
-```
-
-And a whole network, trained on a 3-class spiral, with a check on gradient health:
+<details>
+<summary><b>Train a network with the tensor engine</b> (3-class spiral), and check its gradient health</summary>
 
 ```python
 import numpy as np
@@ -120,23 +158,9 @@ for step in range(600):
 print(warnings(layer_stats(model), loss.item()))   # []: no vanishing, exploding or dead units
 ```
 
-See [`examples/03_tensor_spiral.ipynb`](examples/03_tensor_spiral.ipynb) for the decision boundary and a deep sigmoid network whose gradients vanish.
+</details>
 
-### What's included
-
-| Module | Contents |
-|---|---|
-| `neurograd.Value` | Scalar autograd node: `+ - * / **`, `tanh`, `exp`, `log`, `relu`, `sigmoid`. Backward pass is iterative, so very deep graphs don't hit the recursion limit. |
-| `neurograd.MLP` | `Neuron`, `Layer`, and a seeded multi-layer perceptron (`tanh`, `relu` or `sigmoid` hidden layers). |
-| `neurograd.scalar.losses` | `mse`, `hinge`, `binary_cross_entropy`, L2 regularization. |
-| `neurograd.optim` | `SGD` (momentum, weight decay), `Adam` / AdamW, `clip_grad_norm`. One implementation works for both engines. |
-| `neurograd.tensor` | NumPy-backed `Tensor` with broadcasting: `+ - * / **`, `@`, `sum`/`mean`/`max` over axes, `reshape`, `.T`, indexing, `tanh`, `exp`, `log`, `relu`, `sigmoid`, `softplus`, and a `no_grad()` context. |
-| `neurograd.tensor.functional` | `softmax`, `log_softmax` (log-sum-exp), `cross_entropy`, `binary_cross_entropy_with_logits`, `mse`, `hinge`. Stable for logits in the thousands. |
-| `neurograd.tensor.nn` | `Linear`, `Tanh`, `ReLU`, `Sigmoid`, `Sequential` and a seeded `MLP`, with `default` (PyTorch), `xavier` and `he` initialization, plus `too_small` / `too_large` for demonstrating failures. |
-| `neurograd.diagnostics` | Per-layer gradient norm, update/weight ratio, dead-ReLU and saturation fractions, and warnings for vanishing, exploding and NaN gradients and dead ReLUs. |
-| `neurograd.training` | Config-driven training sessions, the optimizer race, the "break it" presets, and the one-click fix for each diagnostics warning. |
-| `neurograd.data` | Seeded `make_moons`, `make_circles`, `make_spiral`, `make_xor`. |
-| `neurograd.expr`, `neurograd.viz` | Formula parser and backward-pass tracer behind the playground. |
+The notebooks in [`examples/`](examples/) go further: `03_tensor_spiral.ipynb` draws the decision boundary and trains a deep sigmoid network whose gradients vanish.
 
 ## How it works
 
@@ -214,13 +238,12 @@ npm run dev        # builds the wheel, then serves http://localhost:5173
 
 After editing Python code, run `npm run wheel` and refresh the page to pick up the change.
 
-## Roadmap
+## What it deliberately isn't
 
-- [x] **Tensor engine:** a NumPy-backed `Tensor` with broadcasting, matmul, softmax and cross-entropy, tested against PyTorch the same way.
-- [x] **Training mode:** train a small MLP on 2D datasets and watch the decision boundary and loss update live.
-- [x] **Gradient health panel:** per-layer diagnostics in the playground, with presets that break training on purpose and one-click fixes.
-- [x] **Optimizer race:** SGD, momentum and Adam training the same network side by side.
-- [x] **Benchmarks:** scalar vs. tensor engine vs. PyTorch across model sizes, including where each one wins.
+- **Not a framework.** No GPU, no transformers, no `float32`. It's a small engine you can read end to end, and the benchmark above is honest about where PyTorch is faster.
+- **Not a backend.** The whole app is static files; nothing you type leaves your browser. The only downloads are the app itself and Pyodide, which loads from the jsDelivr CDN on first visit.
+
+Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## Credits
 

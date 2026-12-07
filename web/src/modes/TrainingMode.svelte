@@ -264,7 +264,7 @@
         </div>
       {/if}
 
-      <div class="grid flex-1 grid-cols-1 gap-px bg-slate-200 dark:bg-slate-800 lg:min-h-0 xl:grid-cols-2">
+      <div class="grid flex-1 grid-cols-1 gap-px bg-slate-200 dark:bg-slate-800 lg:min-h-0 lg:overflow-y-auto xl:grid-cols-2 xl:overflow-visible">
         <div class="flex min-h-0 flex-col bg-white dark:bg-slate-900 p-5">
           <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h2 class={ui.panelTitle}>Decision boundary</h2>
@@ -274,7 +274,7 @@
               {/each}
             </div>
           </div>
-          <div class="aspect-square w-full lg:aspect-auto lg:min-h-0 lg:flex-1">
+          <div class="aspect-square w-full xl:aspect-auto xl:min-h-0 xl:flex-1">
             {#if session}
               <BoundaryCanvas {boundary} points={session.points} labels={session.labels} extent={session.extent} />
             {/if}
@@ -307,7 +307,7 @@
               {/if}
             </p>
           </div>
-          <div class="border-t border-slate-200 dark:border-slate-800 p-5 pt-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <div class="border-t border-slate-200 dark:border-slate-800 p-5 pt-4 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
             <h2 class="{ui.panelTitle} mb-3">Gradient health</h2>
             <HealthPanel {health} onfix={applyFix} />
           </div>
