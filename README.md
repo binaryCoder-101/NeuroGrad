@@ -162,6 +162,18 @@ See [`examples/03_tensor_spiral.ipynb`](examples/03_tensor_spiral.ipynb) for the
 
 Stack: Python (the scalar engine uses only the standard library; the tensor engine uses NumPy), Svelte 5, Vite, Tailwind CSS, Cytoscape.js. The decision boundary and the training curves are drawn directly on canvas.
 
+## Benchmarks
+
+How fast are the two engines next to PyTorch, and why? [`bench/run.py`](bench/run.py) times a training step from 47 to a million parameters, splits it into phases, and redraws this chart with one command:
+
+![Time per training step against model size](docs/bench/training_step.png)
+
+- **Small networks are all overhead.** Up to a few thousand parameters and batch 32, a step costs about 140–240 µs in both the tensor engine and PyTorch, and the tensor engine is slightly faster at the smallest size (139 µs vs. 158 µs). The arithmetic takes under a microsecond; the rest is the fixed cost of each operation.
+- **PyTorch wins once arrays are big, through memory handling rather than faster math.** It's 3.3× faster at a million parameters and batch 1, mostly because it updates weights in place and doesn't allocate gradients ahead of time. Its matrix multiply is no faster than NumPy's on one thread.
+- **The scalar engine** is within 1.5× of the tensor engine on the smallest network and more than 2,000× slower on large ones. Over 80% of its time on big graphs went to Python's garbage collector.
+
+The write-up, [*Where the time goes in a tiny network*](docs/bench/README.md), explains every number, the fairness rules (same weights, `float64`, thread counts, medians of 30 runs) and what this has to do with how LLMs generate text.
+
 ## Testing
 
 Every operation, loss and optimizer in both engines is checked against PyTorch in `float64` to within `1e-9`, and the operations are also checked against finite differences:
@@ -177,7 +189,8 @@ Every operation, loss and optimizer in both engines is checked against PyTorch i
 - each diagnostic firing on a deliberately broken network (deep sigmoid, tiny or huge initialization, dead ReLUs, NaN) and staying quiet on healthy ones;
 - every "break it" preset triggering its warning, and the one-click fix attached to that warning clearing it, on more than one seed;
 - Adam reaching 95% accuracy before Momentum, and Momentum before SGD, in the default optimizer race;
-- the training API driven entirely through the same JSON calls the browser makes.
+- the training API driven entirely through the same JSON calls the browser makes;
+- the benchmark's three engines computing identical losses from identical weights before anything is timed.
 
 CI runs the Python tests, lint, and the web type-check and build on every push.
 
@@ -190,6 +203,7 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu   # tests com
 pip install -e ".[dev]"
 pytest
 ruff check .
+python bench/run.py    # benchmarks, about 5 minutes (see docs/bench/)
 
 # Playground (needs Node 22+)
 cd web
@@ -206,7 +220,7 @@ After editing Python code, run `npm run wheel` and refresh the page to pick up t
 - [x] **Training mode:** train a small MLP on 2D datasets and watch the decision boundary and loss update live.
 - [x] **Gradient health panel:** per-layer diagnostics in the playground, with presets that break training on purpose and one-click fixes.
 - [x] **Optimizer race:** SGD, momentum and Adam training the same network side by side.
-- [ ] **Benchmarks:** scalar vs. tensor engine vs. PyTorch across model sizes, including where each one wins.
+- [x] **Benchmarks:** scalar vs. tensor engine vs. PyTorch across model sizes, including where each one wins.
 
 ## Credits
 

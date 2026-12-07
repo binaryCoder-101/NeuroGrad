@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-07",
+  "quick": false,
+  "cpu": "13th Gen Intel(R) Core(TM) i7-13700HX",
+  "logical_cpus": 24,
+  "os": "Linux-5.15.153.1-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+  "python": "3.10.12",
+  "numpy": "2.2.6",
+  "numpy_blas": "scipy-openblas 0.3.29",
+  "torch": "2.14.1+cpu",
+  "neurograd": "0.4.0",
+  "dtype": "float64",
+  "repeats": 30,
+  "threads": {
+    "1": {
+      "torch_threads": 1,
+      "numpy_blas_threads": 1
+    },
+    "default": {
+      "torch_threads": 12,
+      "numpy_blas_threads": 24
+    }
+  }
+}
