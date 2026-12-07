@@ -248,3 +248,7 @@ Release notes are in [CHANGELOG.md](CHANGELOG.md).
 ## Credits
 
 Built while working through Andrej Karpathy's [Neural Networks: Zero to Hero](https://karpathy.ai/zero-to-hero.html), and based on the design of his [micrograd](https://github.com/karpathy/micrograd). The engine, tests, formula parser, backward-pass tracer and playground are new work on top of that foundation.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

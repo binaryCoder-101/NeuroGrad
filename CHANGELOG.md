@@ -10,7 +10,7 @@ First release meant to be shown to other people: every feature is tested, benchm
 
 - **Benchmarks** of the scalar engine, the tensor engine and PyTorch on one CPU: per-operation overhead, a full training step from 47 to about a million parameters at batch sizes 1, 32 and 256, a forward / backward / optimizer split, and the cost of Python's garbage collector for the scalar engine. `python bench/run.py` measures everything and redraws the charts. Results and environment are saved in `bench/results/`, and `docs/bench/README.md` explains every number and the fairness rules.
 - **README GIFs** of stepping through backpropagation, training on the spiral, and the "Exploding gradients" preset being fixed.
-- This changelog.
+- This changelog, and an MIT `LICENSE`, also declared in the package metadata.
 
 ### Changed
 
