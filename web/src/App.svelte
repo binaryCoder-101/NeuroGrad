@@ -1,10 +1,10 @@
 <script lang="ts">
-  import ComingSoon from "./components/ComingSoon.svelte";
   import Icon from "./components/Icon.svelte";
   import LoadingScreen from "./components/LoadingScreen.svelte";
   import { runtime, startRuntime } from "./lib/bridge.svelte";
   import { theme, toggleTheme } from "./lib/theme.svelte";
   import ExpressionMode from "./modes/ExpressionMode.svelte";
+  import RaceMode from "./modes/RaceMode.svelte";
   import TrainingMode from "./modes/TrainingMode.svelte";
 
   startRuntime();
@@ -12,10 +12,10 @@
   type Mode = "expression" | "training" | "race";
   let mode = $state<Mode>("expression");
 
-  const MODES: { id: Mode; label: string; soon?: string }[] = [
+  const MODES: { id: Mode; label: string }[] = [
     { id: "expression", label: "Expression" },
     { id: "training", label: "Training" },
-    { id: "race", label: "Optimizer race", soon: "v0.4" },
+    { id: "race", label: "Optimizer race" },
   ];
 </script>
 
@@ -41,7 +41,6 @@
             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'}"
         >
           {m.label}
-          {#if m.soon}<span class="ml-1 hidden text-[10px] font-normal text-slate-400 dark:text-slate-500 sm:inline">soon</span>{/if}
         </button>
       {/each}
     </nav>
@@ -80,11 +79,7 @@
     {:else if mode === "training"}
       <TrainingMode />
     {:else}
-      <ComingSoon
-        title="Optimizer race"
-        version="v0.4"
-        description="SGD, Momentum and Adam train the same network side by side, so you can see why Adam is the default for training large models."
-      />
+      <RaceMode />
     {/if}
   </main>
 </div>

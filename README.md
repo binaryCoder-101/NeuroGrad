@@ -32,6 +32,10 @@ A from-scratch autograd engine and neural network library in pure Python, with a
 - **Loss and accuracy curves**, plus the gradient norm and steps per second.
 - **Everything is a setting:** dataset (3-class spiral, 2-class spiral, moons, circles, XOR), noise, hidden layers, tanh / ReLU / sigmoid, initialization (including deliberately broken ones), cross-entropy / binary cross-entropy / hinge loss, SGD / momentum / Adam, learning rate, batch size, gradient clipping and seed.
 - The default setup is the 3-class spiral with softmax cross-entropy, the same loss language models are pre-trained with, here over 3 classes instead of a 50,000-token vocabulary. It reaches over 95% accuracy in a few seconds.
+- **Gradient health panel:** the gradient norm of every layer on a log scale, with the share of dead ReLU or saturated tanh units. When something is wrong, a card explains it, offers a one-click **Try this** fix, and notes how language models deal with the same problem (gradient clipping, residual connections and LayerNorm, GELU and SwiGLU).
+- **Break it presets** that reliably cause exploding gradients, vanishing gradients and dead ReLUs. Each preset's suggested fix makes its warning go away, and a test checks this for every preset.
+
+**Optimizer race.** SGD, Momentum and Adam train three copies of the same network, with the same starting weights and the same data, side by side. Each gets its own live decision boundary, all three share a loss chart (log scale), and a scoreboard shows who reaches 95% accuracy first. At the learning rates Training mode suggests, Adam gets there in about 140 steps, Momentum in about 200 and SGD in about 600.
 
 There is no server. The Python engine is compiled to WebAssembly ([Pyodide](https://pyodide.org)) and runs locally in your browser. It's the same package you can `pip install`, not a JavaScript copy of it.
 
@@ -130,7 +134,7 @@ See [`examples/03_tensor_spiral.ipynb`](examples/03_tensor_spiral.ipynb) for the
 | `neurograd.tensor.functional` | `softmax`, `log_softmax` (log-sum-exp), `cross_entropy`, `binary_cross_entropy_with_logits`, `mse`, `hinge`. Stable for logits in the thousands. |
 | `neurograd.tensor.nn` | `Linear`, `Tanh`, `ReLU`, `Sigmoid`, `Sequential` and a seeded `MLP`, with `default` (PyTorch), `xavier` and `he` initialization, plus `too_small` / `too_large` for demonstrating failures. |
 | `neurograd.diagnostics` | Per-layer gradient norm, update/weight ratio, dead-ReLU and saturation fractions, and warnings for vanishing, exploding and NaN gradients and dead ReLUs. |
-| `neurograd.training` | Config-driven training sessions (dataset, model, loss, optimizer) behind Training mode. |
+| `neurograd.training` | Config-driven training sessions, the optimizer race, the "break it" presets, and the one-click fix for each diagnostics warning. |
 | `neurograd.data` | Seeded `make_moons`, `make_circles`, `make_spiral`, `make_xor`. |
 | `neurograd.expr`, `neurograd.viz` | Formula parser and backward-pass tracer behind the playground. |
 
@@ -144,7 +148,7 @@ See [`examples/03_tensor_spiral.ipynb`](examples/03_tensor_spiral.ipynb) for the
 │   graph view            ◄─ JSON ─►  Pyodide (Python in WASM)     │
 │   decision boundary                   ├─ neurograd package       │
 │   loss curves, controls               │  (the same wheel as pip) │
-│                                       └─ NumPy (Training mode)   │
+│                                       └─ NumPy (Training, Race)  │
 └──────────────────────────────────────────────────────────────────┘
         Static files on Netlify. No backend, no database.
 ```
@@ -153,7 +157,7 @@ See [`examples/03_tensor_spiral.ipynb`](examples/03_tensor_spiral.ipynb) for the
 - **Formulas are parsed, never executed.** The parser walks Python's `ast` against an allow-list (numbers, names, `+ - * / **`, and five functions). Anything else is rejected with an error pointing at the line and column. `eval` is never used.
 - **The backward pass is recorded as data.** `backward_trace` replays backpropagation node by node and records, per step, the local derivative, its formula and each gradient before and after. That is what lets the UI step backward as well as forward.
 - **Built as a wheel.** The build packages `neurograd` into a wheel that the page installs into Pyodide at startup.
-- **NumPy loads only when it's needed.** The scalar engine uses only the standard library, so Expression mode starts without NumPy. Training mode loads it the first time it opens. A test checks that `import neurograd.web_api` never imports NumPy.
+- **NumPy loads only when it's needed.** The scalar engine uses only the standard library, so Expression mode starts without NumPy. Training mode and the optimizer race load it the first time one of them opens. A test checks that `import neurograd.web_api` never imports NumPy.
 - **Training never blocks the page.** The UI asks the worker for a batch of steps at a time, sized so each call takes about 30 ms, and redraws the boundary between batches.
 
 Stack: Python (the scalar engine uses only the standard library; the tensor engine uses NumPy), Svelte 5, Vite, Tailwind CSS, Cytoscape.js. The decision boundary and the training curves are drawn directly on canvas.
@@ -171,6 +175,8 @@ Every operation, loss and optimizer in both engines is checked against PyTorch i
 - tensor `MLP` outputs and gradients against an equivalent `torch.nn` model, and parameter counts against `torch.nn`;
 - the 3-class spiral reaching at least 95% accuracy, and every loss and optimizer learning the moons;
 - each diagnostic firing on a deliberately broken network (deep sigmoid, tiny or huge initialization, dead ReLUs, NaN) and staying quiet on healthy ones;
+- every "break it" preset triggering its warning, and the one-click fix attached to that warning clearing it, on more than one seed;
+- Adam reaching 95% accuracy before Momentum, and Momentum before SGD, in the default optimizer race;
 - the training API driven entirely through the same JSON calls the browser makes.
 
 CI runs the Python tests, lint, and the web type-check and build on every push.
@@ -198,8 +204,8 @@ After editing Python code, run `npm run wheel` and refresh the page to pick up t
 
 - [x] **Tensor engine:** a NumPy-backed `Tensor` with broadcasting, matmul, softmax and cross-entropy, tested against PyTorch the same way.
 - [x] **Training mode:** train a small MLP on 2D datasets and watch the decision boundary and loss update live.
-- [ ] **Gradient health panel:** show the per-layer diagnostics (already in `neurograd.diagnostics`) in the playground, with presets that break training on purpose and one-click fixes.
-- [ ] **Optimizer race:** SGD, momentum and Adam training the same network side by side.
+- [x] **Gradient health panel:** per-layer diagnostics in the playground, with presets that break training on purpose and one-click fixes.
+- [x] **Optimizer race:** SGD, momentum and Adam training the same network side by side.
 - [ ] **Benchmarks:** scalar vs. tensor engine vs. PyTorch across model sizes, including where each one wins.
 
 ## Credits

@@ -2,6 +2,6 @@
 
 from neurograd.scalar import MLP, Layer, Module, Neuron, Value
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = ["MLP", "Layer", "Module", "Neuron", "Value", "__version__"]

@@ -110,6 +110,63 @@ export interface Boundary {
   probs: string;
 }
 
+// ---- gradient health (neurograd/diagnostics.py) ---------------------------------------
+
+export interface LayerStat {
+  layer: number;
+  shape: [number, number];
+  activation: "tanh" | "relu" | "sigmoid" | null;
+  grad_norm: number | null;
+  grad_mean_abs: number | null;
+  weight_norm: number | null;
+  update_ratio: number | null;
+  dead_fraction: number | null;
+  saturated_fraction: number | null;
+  finite: boolean;
+}
+
+export type WarningKind = "nan" | "exploding" | "vanishing" | "dead_relu";
+
+export interface HealthWarning {
+  kind: WarningKind;
+  layer: number;
+  message: string;
+  suggested_fix: string;
+  fix: { label: string; config: Partial<TrainingConfig> };
+}
+
+export interface Health {
+  step: number;
+  layers: LayerStat[];
+  warnings: HealthWarning[];
+}
+
+export interface Preset {
+  id: string;
+  name: string;
+  kind: WarningKind | null;
+  description: string;
+  config: Partial<TrainingConfig>;
+}
+
+// ---- optimizer race -------------------------------------------------------------------
+
+export interface RaceMetrics extends Metrics {
+  label: string;
+  optimizer: TrainingConfig["optimizer"];
+  lr: number;
+}
+
+export interface RaceSession {
+  n_params: number;
+  classes: number;
+  points: [number, number][];
+  labels: number[];
+  extent: Extent;
+  runs: { label: string; config: TrainingConfig }[];
+  metrics: RaceMetrics[];
+}
+
 export interface ApiError {
   kind: "expression" | "config" | "internal" | "worker";
   message: string;

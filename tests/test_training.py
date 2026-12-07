@@ -177,7 +177,13 @@ def test_config_errors(config, needle):
 
 
 def test_calls_before_create_are_config_errors():
-    for name in ["training_step", "training_boundary", "training_health", "race_step"]:
+    for name in [
+        "training_step",
+        "training_boundary",
+        "training_health",
+        "race_step",
+        "race_boundary",
+    ]:
         assert error(name)["kind"] == "config"
     call("training_create", config={})
     assert "n_steps" in error("training_step", n_steps=0)["message"]
@@ -186,7 +192,7 @@ def test_calls_before_create_are_config_errors():
 def test_race_runs_optimizers_from_the_same_start():
     created = call("race_create", config={"n_samples": 120})
     labels = [r["label"] for r in created["runs"]]
-    assert labels == ["sgd (lr 0.1)", "momentum (lr 0.1)", "adam (lr 0.01)"]
+    assert labels == ["SGD (lr 0.3)", "Momentum (lr 0.1)", "Adam (lr 0.01)"]
     start = created["metrics"]
     assert len({m["loss"] for m in start}) == 1  # identical initial weights
 
@@ -207,5 +213,28 @@ def test_race_with_custom_optimizers():
             ],
         },
     )
-    assert [r["label"] for r in created["runs"]] == ["fast SGD", "adam (lr 0.01)"]
+    assert [r["label"] for r in created["runs"]] == ["fast SGD", "Adam (lr 0.01)"]
     assert error("race_create", config={"optimizers": [{"optimizer": "lion"}]})["kind"] == "config"
+
+
+def test_race_boundaries():
+    call("race_create", config={})
+    boundaries = call("race_boundary", resolution=6)["boundaries"]
+    assert len(boundaries) == 3
+    # Identical starting weights, so identical starting boundaries.
+    assert len({b["probs"] for b in boundaries}) == 1
+    call("race_step", n_steps=10)
+    boundaries = call("race_boundary", resolution=6)["boundaries"]
+    assert len({b["probs"] for b in boundaries}) == 3
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_adam_wins_the_default_race(seed):
+    """Each optimizer at the learning rate the playground suggests for it."""
+    call("race_create", config={"seed": seed})
+    reached = {}
+    for chunk in range(1, 21):
+        for run in call("race_step", n_steps=50)["runs"]:
+            if run["accuracy"] >= 0.95:
+                reached.setdefault(run["optimizer"], chunk * 50)
+    assert reached["adam"] < reached["momentum"] < reached["sgd"]

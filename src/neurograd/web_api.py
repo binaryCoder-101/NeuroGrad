@@ -99,8 +99,18 @@ def training_boundary(resolution: int = 100) -> dict:
 
 
 def training_health() -> dict:
-    """Per-layer gradient statistics and warnings for the current model."""
+    """Per-layer gradient statistics and warnings for the current model.
+
+    Each warning carries a ``fix``: ``{label, config}``, the config options to change.
+    """
     return _require("training").health()
+
+
+def training_presets() -> list[dict]:
+    """The "break it" presets: configs that reliably cause each training failure."""
+    from neurograd.training import PRESETS
+
+    return PRESETS
 
 
 def race_create(config: dict | None = None) -> dict:
@@ -120,6 +130,11 @@ def race_step(n_steps: int = 1) -> dict:
     return {"runs": race.metrics()}
 
 
+def race_boundary(resolution: int = 60) -> dict:
+    """One decision-boundary grid per racer, in the order created."""
+    return {"boundaries": _require("race").boundary(resolution)}
+
+
 FUNCTIONS = {
     "version": version,
     "expression_build": expression_build,
@@ -127,8 +142,10 @@ FUNCTIONS = {
     "training_step": training_step,
     "training_boundary": training_boundary,
     "training_health": training_health,
+    "training_presets": training_presets,
     "race_create": race_create,
     "race_step": race_step,
+    "race_boundary": race_boundary,
 }
 
 

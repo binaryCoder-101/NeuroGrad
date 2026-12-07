@@ -88,8 +88,8 @@ class TrainingConfig:
             raise ConfigError("n_samples must be between 20 and 1000")
         if not 0 <= self.noise <= 1:
             raise ConfigError("noise must be between 0 and 1")
-        if not 1 <= len(self.hidden) <= 6 or not all(1 <= h <= 128 for h in self.hidden):
-            raise ConfigError("hidden needs 1 to 6 layers of 1 to 128 units, e.g. [16, 16]")
+        if not 1 <= len(self.hidden) <= 8 or not all(1 <= h <= 128 for h in self.hidden):
+            raise ConfigError("hidden needs 1 to 8 layers of 1 to 128 units, e.g. [16, 16]")
         if not (math.isfinite(self.lr) and 0 < self.lr <= 10):
             raise ConfigError("lr must be greater than 0 and at most 10")
         if self.batch_size is not None and self.batch_size < 1:
@@ -293,11 +293,10 @@ class TrainingRun:
         if not self.diverged:
             for p, g in zip(self.params, saved):
                 p.grad = g
-        return {
-            "step": self.step_count,
-            "layers": stats,
-            "warnings": warnings(stats, loss if loss is not None and math.isfinite(loss) else None),
-        }
+        found = warnings(stats, loss if loss is not None and math.isfinite(loss) else None)
+        for w in found:
+            w["fix"] = suggest_fix(w["kind"], self.cfg)
+        return {"step": self.step_count, "layers": stats, "warnings": found}
 
     def describe(self) -> dict:
         return {
@@ -310,11 +309,141 @@ class TrainingRun:
         }
 
 
+# ---- one-click fixes and "break it" presets ---------------------------------------------
+
+_INIT_NAMES = {"xavier": "Xavier", "he": "He", "default": "default"}
+
+
+def _good_init(activation: str) -> str:
+    return "he" if activation == "relu" else "xavier"
+
+
+def _lower_lr(lr: float) -> float:
+    return max(float(f"{lr / 10:.6g}"), 0.001)
+
+
+def suggest_fix(kind: str, cfg: TrainingConfig) -> dict:
+    """A config change that addresses a diagnostics warning, as ``{label, config}``.
+
+    ``config`` holds only the options to change; the playground applies it with one
+    click and starts a fresh run.
+    """
+    good_init = _good_init(cfg.activation)
+    broken_init = cfg.init in ("too_small", "too_large")
+    changes: dict = {}
+    if kind == "exploding":
+        changes = {"init": good_init, "clip": 1.0}
+        if cfg.init == good_init and cfg.clip is not None:
+            changes["lr"] = _lower_lr(cfg.lr)
+    elif kind == "nan":
+        changes = {"lr": _lower_lr(cfg.lr), "clip": 1.0}
+        if broken_init:
+            changes["init"] = good_init
+    elif kind == "vanishing":
+        if cfg.init != good_init:
+            changes = {"init": good_init}
+        elif cfg.activation == "sigmoid":
+            changes = {"activation": "tanh", "init": "xavier"}
+        elif len(cfg.hidden) > 3:
+            changes = {"hidden": cfg.hidden[:3]}
+        else:
+            changes = {"activation": "relu", "init": "he"}
+    elif kind == "dead_relu":
+        if cfg.lr > 0.001:
+            changes = {"lr": _lower_lr(cfg.lr), "init": "he"}
+        else:
+            changes = {"activation": "tanh", "init": "xavier"}
+    current = asdict(cfg)
+    changes = {k: v for k, v in changes.items() if current.get(k) != v}
+    if not changes:
+        changes = _fallback(cfg)
+    return {"label": _describe(changes, cfg), "config": changes}
+
+
+def _fallback(cfg: TrainingConfig) -> dict:
+    """The first general remedy that changes something, for when the targeted fix is in place."""
+    if _lower_lr(cfg.lr) != cfg.lr:
+        return {"lr": _lower_lr(cfg.lr)}
+    if cfg.optimizer != "adam":
+        return {"optimizer": "adam"}
+    if cfg.activation != "tanh" or cfg.init != "xavier":
+        return {"activation": "tanh", "init": "xavier"}
+    return {"hidden": [16, 16]} if cfg.hidden != [16, 16] else {"clip": 1.0, "lr": 0.01}
+
+
+def _describe(changes: dict, cfg: TrainingConfig) -> str:
+    parts = []
+    if "optimizer" in changes:
+        parts.append(f"switch to {_OPTIMIZER_NAMES[changes['optimizer']]}")
+    if "activation" in changes:
+        parts.append(f"switch to {changes['activation']}")
+    if "init" in changes:
+        parts.append(f"use {_INIT_NAMES.get(changes['init'], changes['init'])} initialization")
+    if "lr" in changes:
+        verb = "lower" if changes["lr"] < cfg.lr else "raise"
+        parts.append(f"{verb} the learning rate to {changes['lr']:g}")
+    if "clip" in changes:
+        parts.append("clip the gradient norm to 1")
+    if "hidden" in changes:
+        parts.append(f"use {len(changes['hidden'])} hidden layers")
+    text = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+    return text[0].upper() + text[1:]
+
+
+PRESETS = [
+    {
+        "id": "healthy",
+        "name": "Healthy",
+        "kind": None,
+        "description": "The default setup: tanh, PyTorch initialization, Adam. Nothing to fix.",
+        "config": {},
+    },
+    {
+        "id": "exploding",
+        "name": "Exploding gradients",
+        "kind": "exploding",
+        "description": (
+            "Weights far too large for ReLU. The gradients are huge before the first step; "
+            "press Train to see what one giant step does to the network."
+        ),
+        "config": {
+            "activation": "relu",
+            "init": "too_large",
+            "hidden": [16, 16, 16],
+            "optimizer": "sgd",
+            "lr": 0.3,
+        },
+    },
+    {
+        "id": "vanishing",
+        "name": "Vanishing gradients",
+        "kind": "vanishing",
+        "description": (
+            "Eight tanh layers with tiny weights. The signal shrinks at every layer, "
+            "so the first layers get almost no gradient."
+        ),
+        "config": {"activation": "tanh", "init": "too_small", "hidden": [16] * 8},
+    },
+    {
+        "id": "dead_relu",
+        "name": "Dead ReLUs",
+        "kind": "dead_relu",
+        "description": (
+            "ReLU with a learning rate of 3. Looks healthy at first; press Train and "
+            "the first big steps switch units off for good."
+        ),
+        "config": {"activation": "relu", "optimizer": "sgd", "lr": 3.0},
+    },
+]
+
+
 DEFAULT_RACE = [
-    {"optimizer": "sgd", "lr": 0.1},
+    {"optimizer": "sgd", "lr": 0.3},
     {"optimizer": "momentum", "lr": 0.1},
     {"optimizer": "adam", "lr": 0.01},
 ]
+
+_OPTIMIZER_NAMES = {"sgd": "SGD", "momentum": "Momentum", "adam": "Adam"}
 
 
 class Race:
@@ -333,12 +462,15 @@ class Race:
             label = entry.pop("label", None)
             cfg = TrainingConfig.from_dict({**asdict(base), **entry})
             run = TrainingRun(cfg, data)
-            run.label = label or f"{cfg.optimizer} (lr {cfg.lr:g})"
+            run.label = label or f"{_OPTIMIZER_NAMES[cfg.optimizer]} (lr {cfg.lr:g})"
             self.runs.append(run)
 
     def step(self, n_steps: int = 1):
         for run in self.runs:
             run.step(n_steps)
+
+    def boundary(self, resolution: int = 60) -> list[dict]:
+        return [run.boundary(resolution) for run in self.runs]
 
     def metrics(self) -> list[dict]:
         return [
