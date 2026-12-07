@@ -225,20 +225,20 @@ The scalar MLP is for learning and notebooks. The browser's Training mode uses t
 
 > **Prerequisite:** watch Karpathy's makemore series through Part 4, "Becoming a Backprop Ninja". It works through tensor-level backprop by hand, including the broadcasting cases that make this phase hard.
 
-- [ ] `tensor/tensor.py`: `Tensor(data, requires_grad=False)` wrapping a `float64` NumPy array
+- [x] `tensor/tensor.py`: `Tensor(data, requires_grad=False)` wrapping a `float64` NumPy array
   - Ops: `+ - * /` (with broadcasting), `**` (scalar exponent), `@` (matmul), `sum(axis, keepdims)`, `mean(axis, keepdims)`, `max(axis)`, `reshape`, `.T`, indexing, `tanh`, `relu`, `exp`, `log`, `sigmoid`
   - `unbroadcast(grad, shape)` helper: sums the gradient back down to the input's original shape. Every broadcasting op's backward pass goes through this; it's where most bugs will be.
   - Iterative topological sort (same approach as Phase 1)
   - `no_grad()` context manager: forward passes build no graph (used for the decision-boundary grid)
-- [ ] `tensor/functional.py`: `softmax`, `log_softmax` (via log-sum-exp, numerically stable), `cross_entropy(logits, targets)`, `binary_cross_entropy_with_logits`, `mse`, `hinge`
-- [ ] Extend the Phase 3 optimizer tests to `Tensor` parameters
+- [x] `tensor/functional.py`: `softmax`, `log_softmax` (via log-sum-exp, numerically stable), `cross_entropy(logits, targets)`, `binary_cross_entropy_with_logits`, `mse`, `hinge`
+- [x] Extend the Phase 3 optimizer tests to `Tensor` parameters
 
 **Tests**
-- [ ] Every op: values and gradients match PyTorch on random inputs
-- [ ] Broadcasting cases for every binary op: `(3,1)+(1,4)`, `(5,)+(2,5)`, `(2,3)+scalar`, `(4,1,3)*(2,3)`
-- [ ] Finite-difference gradient checks (helper from Phase 1)
-- [ ] `cross_entropy` with logits around `1000` gives no `inf`/`nan` and matches `torch.nn.functional.cross_entropy`
-- [ ] A small `Value` expression and the same expression as a 1-element `Tensor` give identical gradients
+- [x] Every op: values and gradients match PyTorch on random inputs
+- [x] Broadcasting cases for every binary op: `(3,1)+(1,4)`, `(5,)+(2,5)`, `(2,3)+scalar`, `(4,1,3)*(2,3)`
+- [x] Finite-difference gradient checks (helper from Phase 1)
+- [x] `cross_entropy` with logits around `1000` gives no `inf`/`nan` and matches `torch.nn.functional.cross_entropy`
+- [x] A small `Value` expression and the same expression as a 1-element `Tensor` give identical gradients
 
 **Done when:** every op and loss matches PyTorch to `1e-9`, broadcasting included.
 

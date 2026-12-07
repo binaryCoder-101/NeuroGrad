@@ -147,3 +147,52 @@ def test_clip_grad_norm_on_arrays():
     norm = clip_grad_norm([p], 1.0)
     assert norm == pytest.approx(5.0)
     assert np.linalg.norm(p.grad) == pytest.approx(1.0, abs=1e-5)
+
+
+@pytest.mark.parametrize("name,cls,kwargs,tcls,tkwargs", CONFIGS, ids=IDS)
+def test_matches_torch_on_tensor_parameters(name, cls, kwargs, tcls, tkwargs):
+    """A tiny two-layer network built from Tensors, trained 10 steps, against torch."""
+    from neurograd.tensor import Tensor
+
+    rng = np.random.default_rng(5)
+    x = rng.standard_normal((4, 3))
+    w1_0, w2_0 = rng.standard_normal((3, 5)), rng.standard_normal((5, 2))
+
+    w1, w2 = Tensor(w1_0, requires_grad=True), Tensor(w2_0, requires_grad=True)
+    opt = cls([w1, w2], **kwargs)
+    tw1 = torch.tensor(w1_0, requires_grad=True)
+    tw2 = torch.tensor(w2_0, requires_grad=True)
+    topt = tcls([tw1, tw2], **tkwargs)
+    tx = torch.tensor(x)
+
+    for _ in range(10):
+        opt.zero_grad()
+        (((Tensor(x) @ w1).tanh() @ w2) ** 2).mean().backward()
+        opt.step()
+
+        topt.zero_grad()
+        ((torch.tanh(tx @ tw1) @ tw2) ** 2).mean().backward()
+        topt.step()
+
+    np.testing.assert_allclose(w1.data, tw1.detach().numpy(), atol=TOL, rtol=0)
+    np.testing.assert_allclose(w2.data, tw2.detach().numpy(), atol=TOL, rtol=0)
+
+
+def test_clip_grad_norm_on_tensor_parameters():
+    from neurograd.tensor import Tensor
+
+    rng = np.random.default_rng(6)
+    grads = [rng.standard_normal((3, 2)) * 5, rng.standard_normal(4) * 5]
+    ours = [Tensor(np.zeros_like(g), requires_grad=True) for g in grads]
+    for p, g in zip(ours, grads):
+        p.grad = g.copy()
+    norm = clip_grad_norm(ours, 1.0)
+
+    theirs = [torch.zeros(g.shape, dtype=torch.float64, requires_grad=True) for g in grads]
+    for p, g in zip(theirs, grads):
+        p.grad = torch.tensor(g)
+    tnorm = torch.nn.utils.clip_grad_norm_(theirs, 1.0)
+
+    assert norm == pytest.approx(tnorm.item(), abs=TOL)
+    for p, t in zip(ours, theirs):
+        np.testing.assert_allclose(p.grad, t.grad.numpy(), atol=TOL)

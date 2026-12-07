@@ -71,6 +71,20 @@ accuracy = sum((model(x).data > 0) == (t > 0) for x, t in zip(X, labels)) / len(
 print(f"loss {loss.data:.3f}, accuracy {accuracy:.0%}")   # loss 0.142, accuracy 97%
 ```
 
+The tensor engine does the same with whole NumPy arrays, including broadcasting. Here is the loss every language model trains on, for one prediction over three candidate tokens:
+
+```python
+from neurograd.tensor import Tensor
+from neurograd.tensor import functional as F
+
+logits = Tensor([[2.0, 1.0, 0.1]], requires_grad=True)   # scores for 3 candidate tokens
+loss = F.cross_entropy(logits, [0])                        # token 0 is correct
+loss.backward()
+
+print(round(loss.item(), 4))   # 0.417
+print(logits.grad.round(3))    # [[-0.341  0.242  0.099]]  = probability - target
+```
+
 ### What's included
 
 | Module | Contents |
@@ -78,7 +92,9 @@ print(f"loss {loss.data:.3f}, accuracy {accuracy:.0%}")   # loss 0.142, accuracy
 | `neurograd.Value` | Scalar autograd node: `+ - * / **`, `tanh`, `exp`, `log`, `relu`, `sigmoid`. Backward pass is iterative, so very deep graphs don't hit the recursion limit. |
 | `neurograd.MLP` | `Neuron`, `Layer`, and a seeded multi-layer perceptron (`tanh`, `relu` or `sigmoid` hidden layers). |
 | `neurograd.scalar.losses` | `mse`, `hinge`, `binary_cross_entropy`, L2 regularization. |
-| `neurograd.optim` | `SGD` (momentum, weight decay), `Adam` / AdamW, `clip_grad_norm`. |
+| `neurograd.optim` | `SGD` (momentum, weight decay), `Adam` / AdamW, `clip_grad_norm`. One implementation works for both engines. |
+| `neurograd.tensor` | NumPy-backed `Tensor` with broadcasting: `+ - * / **`, `@`, `sum`/`mean`/`max` over axes, `reshape`, `.T`, indexing, `tanh`, `exp`, `log`, `relu`, `sigmoid`, `softplus`, and a `no_grad()` context. |
+| `neurograd.tensor.functional` | `softmax`, `log_softmax` (log-sum-exp), `cross_entropy`, `binary_cross_entropy_with_logits`, `mse`, `hinge`. Stable for logits in the thousands. |
 | `neurograd.data` | Seeded `make_moons`, `make_circles`, `make_spiral`, `make_xor`. |
 | `neurograd.expr`, `neurograd.viz` | Formula parser and backward-pass tracer behind the playground. |
 
@@ -101,14 +117,15 @@ print(f"loss {loss.data:.3f}, accuracy {accuracy:.0%}")   # loss 0.142, accuracy
 - **The backward pass is recorded as data.** `backward_trace` replays backpropagation node by node and records, per step, the local derivative, its formula and each gradient before and after. That is what lets the UI step backward as well as forward.
 - **Built as a wheel.** The build packages `neurograd` into a wheel that the page installs into Pyodide at startup.
 
-Stack: Python (no runtime dependencies for the scalar engine), Svelte 5, Vite, Tailwind CSS, Cytoscape.js.
+Stack: Python (the scalar engine uses only the standard library; the tensor engine uses NumPy), Svelte 5, Vite, Tailwind CSS, Cytoscape.js.
 
 ## Testing
 
-Every operation, loss and optimizer is checked against PyTorch in `float64` to within `1e-9`, and the operations are also checked against finite differences:
+Every operation, loss and optimizer in both engines is checked against PyTorch in `float64` to within `1e-9`, and the operations are also checked against finite differences:
 
 - value and gradient for every `Value` operation, plus node reuse, diamond-shaped graphs and a 5,000-step chain;
-- SGD, momentum, Adam and AdamW against `torch.optim` after 10 steps, on both floats and NumPy arrays;
+- value and gradient for every `Tensor` operation, with each output element weighted differently so a misrouted gradient can't hide; every binary operation across a set of broadcasting shape pairs in both operand orders; `cross_entropy` with logits around 1000;
+- SGD, momentum, Adam and AdamW against `torch.optim` after 10 steps, on floats, NumPy arrays and a small `Tensor` network;
 - `clip_grad_norm` and the loss functions against PyTorch;
 - the formula parser against a list of unsafe and malformed inputs;
 - the backward-pass trace against `backward()`, over a range of formulas covering every operation.
@@ -138,7 +155,7 @@ After editing Python code, run `npm run wheel` and refresh the page to pick up t
 
 The playground currently covers the scalar engine. Next:
 
-- [ ] **Tensor engine:** a NumPy-backed `Tensor` with broadcasting, matmul, softmax and cross-entropy, tested against PyTorch the same way.
+- [x] **Tensor engine:** a NumPy-backed `Tensor` with broadcasting, matmul, softmax and cross-entropy, tested against PyTorch the same way.
 - [ ] **Training mode:** train a small MLP on 2D datasets and watch the decision boundary and loss update live.
 - [ ] **Gradient health:** per-layer diagnostics for vanishing and exploding gradients and dead ReLUs, with one-click fixes.
 - [ ] **Optimizer race:** SGD, momentum and Adam training the same network side by side.

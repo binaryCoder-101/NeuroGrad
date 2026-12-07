@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import math
 
+from neurograd.graph import topological_order
+
 
 class Value:
     """A scalar that remembers how it was computed.
@@ -147,25 +149,8 @@ class Value:
     # ---- backpropagation ------------------------------------------------------------
 
     def topological_order(self):
-        """All nodes reachable from ``self``, each placed after the nodes it depends on.
-
-        Iterative on purpose: a long chain of operations would overflow Python's
-        recursion limit (and the much smaller stack available inside WebAssembly).
-        """
-        order = []
-        visited = {id(self)}
-        stack = [(self, iter(self._children))]
-        while stack:
-            node, children = stack[-1]
-            for child in children:
-                if id(child) not in visited:
-                    visited.add(id(child))
-                    stack.append((child, iter(child._children)))
-                    break
-            else:
-                order.append(node)
-                stack.pop()
-        return order
+        """All nodes reachable from ``self``, each placed after the nodes it depends on."""
+        return topological_order(self)
 
     def backward(self):
         """Fill in ``grad`` on every node that contributed to ``self``.
